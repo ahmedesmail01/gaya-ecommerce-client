@@ -1,7 +1,7 @@
 export interface Product {
   id: number;
   name: string;
-  unitePrice: number;
+  unitPrice: number;
   description: string;
   imageUrl: string;
   sku: string;

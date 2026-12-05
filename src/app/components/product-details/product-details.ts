@@ -44,7 +44,7 @@ export class ProductDetails {
       product.id,
       product.name,
       product.imageUrl,
-      product.unitePrice,
+      product.unitPrice,
     );
     theCartItem.quantity = this.quantity();
 

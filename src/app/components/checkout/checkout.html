@@ -248,6 +248,7 @@
           type="submit"
           class="h-12 w-full bg-brand-black text-xs tracking-[0.2em] text-brand-white uppercase transition hover:bg-brand-black/80 disabled:cursor-wait disabled:bg-brand-black/30"
           [disabled]="f().submitting()"
+          (click)="placeOrder()"
         >
           {{ f().submitting() ? 'Placing order…' : 'Place order' }}
         </button>

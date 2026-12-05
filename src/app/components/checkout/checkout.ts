@@ -1,3 +1,4 @@
+import { HttpClient } from '@angular/common/http';
 import { CurrencyPipe } from '@angular/common';
 import {
   afterNextRender,
@@ -12,15 +13,16 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { form, FormField, FormRoot } from '@angular/forms/signals';
 import { RouterLink } from '@angular/router';
+import { Address } from '../../common/address';
 import {
   emptyCheckoutForm,
   type CheckoutFormModel,
 } from '../../common/checkout-form';
-import {
-  detectCardBrand,
-  formatCardNumber,
-  maskCardNumber,
-} from '../../common/credit-card';
+import { detectCardBrand, formatCardNumber } from '../../common/credit-card';
+import { Customer } from '../../common/customer';
+import { Order } from '../../common/order';
+import { OrderItem } from '../../common/order-item';
+import { Purchase } from '../../common/purchase';
 import { CartService } from '../../services/cart';
 import { FieldErrors } from '../field-errors/field-errors';
 import { AddressFields } from './address-fields/address-fields';
@@ -35,8 +37,11 @@ import { checkoutSchema } from './checkout.schema';
 })
 export class Checkout {
   private readonly cartService = inject(CartService);
+  private readonly http = inject(HttpClient);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
+
+  private readonly purchaseUrl = 'http://localhost:8081/api/checkout/purchase';
 
   protected readonly cartItems = this.cartService.cartItems;
   protected readonly totalPrice = toSignal(this.cartService.totalPrice, {
@@ -98,31 +103,37 @@ export class Checkout {
 
   private placeOrder() {
     const value = this.model();
-    const order = {
-      customer: value.customer,
-      shippingAddress: value.shippingAddress,
-      billingAddress: value.billingSameAsShipping
-        ? value.shippingAddress
-        : value.billingAddress,
-      // Never keep or log the full card details; send them to a payment provider instead.
-      payment: {
-        brand: this.cardBrand(),
-        card: maskCardNumber(value.creditCard.cardNumber),
-        expires: `${value.creditCard.expirationMonth}/${value.creditCard.expirationYear}`,
-      },
-      items: this.cartItems.map(({ id, quantity, unitPrice }) => ({
-        productId: id,
-        quantity,
-        unitPrice,
-      })),
-      totalQuantity: this.totalQuantity(),
-      totalPrice: this.totalPrice(),
-    };
 
-    // Replace with the purchase API call once the backend endpoint exists.
-    // eslint-disable-next-line no-console -- placeholder until the order API exists
-    console.info('order', order);
-    this.orderPlaced.set(true);
+    const billingAddr = value.billingSameAsShipping
+      ? value.shippingAddress
+      : value.billingAddress;
+
+    const toAddress = (a: typeof value.shippingAddress) =>
+      new Address(a.street, a.city, a.state, a.country, a.zipCode);
+
+    const purchase = new Purchase(
+      new Customer(
+        value.customer.firstName,
+        value.customer.lastName,
+        value.customer.email
+      ),
+      toAddress(value.shippingAddress),
+      toAddress(billingAddr),
+      new Order(this.totalQuantity(), this.totalPrice()),
+      this.cartItems.map((item) => new OrderItem(item))
+    );
+    purchase.shippingAddress = toAddress(value.shippingAddress);
+    purchase.billingAddress = toAddress(billingAddr);
+    purchase.order = new Order(this.totalQuantity(), this.totalPrice());
+    purchase.orderItems = this.cartItems.map((item) => new OrderItem(item));
+
+    this.http.post(this.purchaseUrl, purchase).subscribe({
+      next: (response: any) => {
+        alert('Order placed successfully' + JSON.stringify(response.orderTrackingNumber));
+        this.orderPlaced.set(true);
+      },
+      error: (err) => console.error('Order failed', err),
+    });
   }
 
   /** Submit marks every field touched; wait for the errors to render, then focus the first one. */
